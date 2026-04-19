@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Power Bike Showroom</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: sans-serif; }
+        #container { width: 100vw; height: 100vh; }
+        .ui { position: absolute; inset: 0; pointer-events: none; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; padding: 25px; }
+        .glass { background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; pointer-events: auto; }
+        .rev-btn { background: linear-gradient(to right, #ff0000, #b30000); animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 0, 0, 0.7); } 70% { box-shadow: 0 0 0 15px rgba(255, 0, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 0, 0, 0); } }
+    </style>
+</head>
+<body>
+
+    <div id="container"></div>
+
+    <div class="ui">
+        <div class="flex justify-between items-start">
+            <div>
+                <h1 class="text-white text-3xl font-black italic tracking-tighter">APEX <span class="text-red-600">V.4</span></h1>
+                <p class="text-gray-500 text-[10px] tracking-widest font-bold">INTERACTIVE 3D MODEL</p>
+            </div>
+            <button onclick="revEngine()" class="rev-btn text-white px-5 py-3 rounded-xl font-bold text-xs uppercase tracking-widest pointer-events-auto">REV ENGINE 🔊</button>
+        </div>
+
+        <div class="glass p-6 space-y-4">
+            <div class="flex justify-around text-center border-b border-white/10 pb-4">
+                <div><p class="text-[10px] text-gray-500 uppercase">Speed</p><p class="text-white font-black text-xl">320<span class="text-xs font-light">km/h</span></p></div>
+                <div class="border-x border-white/10 px-6"><div><p class="text-[10px] text-gray-500 uppercase">BHP</p><p class="text-white font-black text-xl">215</p></div></div>
+                <div><p class="text-[10px] text-gray-500 uppercase">Weight</p><p class="text-white font-black text-xl">168<span class="text-xs font-light">kg</span></p></div>
+            </div>
+            <div class="flex justify-between items-center pt-2">
+                <div class="flex gap-4">
+                    <div onclick="changeColor(0xff0000)" class="w-8 h-8 rounded-full bg-red-600 border-2 border-white cursor-pointer pointer-events-auto"></div>
+                    <div onclick="changeColor(0x0066ff)" class="w-8 h-8 rounded-full bg-blue-600 border-2 border-white cursor-pointer pointer-events-auto"></div>
+                    <div onclick="changeColor(0x111111)" class="w-8 h-8 rounded-full bg-zinc-900 border-2 border-white cursor-pointer pointer-events-auto"></div>
+                </div>
+                <button class="bg-white text-black px-8 py-3 rounded-full font-black text-xs uppercase pointer-events-auto">ORDER NOW</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, bike, controls, audioCtx;
+        let isRevving = false;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050505);
+            scene.fog = new THREE.Fog(0x050505, 5, 15);
+
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(5, 2, 5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 0.5;
+
+            // Lights
+            const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambient);
+            const sun = new THREE.DirectionalLight(0xffffff, 1);
+            sun.position.set(5, 10, 5);
+            scene.add(sun);
+            const redLight = new THREE.PointLight(0xff0000, 2, 10);
+            redLight.position.set(-3, 2, 2);
+            scene.add(redLight);
+
+            createBike();
+            createFloor();
+            animate();
+        }
+
+        function createBike() {
+            bike = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({ color: 0xff0000, metalness: 0.9, roughness: 0.1 });
+            const black = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5 });
+            const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0 });
+
+            // Chassis
+            const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.8, 4, 16), mat);
+            body.rotation.z = Math.PI/2;
+            body.position.y = 0.8;
+            body.name = "paintable";
+            bike.add(body);
+
+            // Tank
+            const tank = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 32), mat);
+            tank.scale.set(1.5, 1, 1);
+            tank.position.set(0.2, 1.15, 0);
+            tank.name = "paintable";
+            bike.add(tank);
+
+            // Wheels
+            const wheelGeo = new THREE.TorusGeometry(0.7, 0.25, 16, 100);
+            const fWheel = new THREE.Mesh(wheelGeo, black);
+            fWheel.position.set(1.8, 0.7, 0);
+            bike.add(fWheel);
+            const bWheel = new THREE.Mesh(wheelGeo, black);
+            bWheel.position.set(-1.8, 0.7, 0);
+            bike.add(bWheel);
+
+            // Exhaust
+            const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1.5), chrome);
+            exhaust.rotation.z = Math.PI/1.5;
+            exhaust.position.set(-1.2, 0.5, 0.3);
+            bike.add(exhaust);
+
+            // Handlebars
+            const bars = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2), black);
+            bars.rotation.x = Math.PI/2;
+            bars.position.set(1.2, 1.5, 0);
+            bike.add(bars);
+
+            scene.add(bike);
+        }
+
+        function createFloor() {
+            const grid = new THREE.GridHelper(20, 40, 0xff0000, 0x222222);
+            scene.add(grid);
+        }
+
+        function changeColor(hex) {
+            bike.traverse((node) => {
+                if (node.name === "paintable") node.material.color.setHex(hex);
+            });
+        }
+
+        function revEngine() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            isRevving = true;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(40, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.1);
+            osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.5);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+
+            setTimeout(() => isRevving = false, 500);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (isRevving) {
+                bike.position.y = Math.random() * 0.05;
+                bike.position.x = (Math.random() - 0.5) * 0.02;
+            } else {
+                bike.position.set(0,0,0);
+            }
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        init();
+    </script>
+</body>
+</html>
